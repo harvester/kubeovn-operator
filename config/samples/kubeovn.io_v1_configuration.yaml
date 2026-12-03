@@ -43,7 +43,7 @@ spec:
     hardwareOffload: false
     hostTunnelSrc: false
     logicalGateway: false
-    lsCtSkipOstLportIPS: true
+    lsCtSkipOstLportIPS: false
     lsDnatModDlDst: true
     npEnforcement: standard
     secureServing: false
@@ -60,7 +60,7 @@ spec:
   debug:
     mirrorInterface: mirror0
   dpdkCPU: "0"
-  dpdkImageTag: v1.17.0-dpdk
+  dpdkImageTag: v1.17.2-dpdk
   dpdkMEMORY: "0"
   dualStack:
     joinCIDR: fd00:100:64::/112

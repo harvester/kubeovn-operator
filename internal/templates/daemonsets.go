@@ -343,7 +343,7 @@ spec:
           - --encap-checksum=true
           - --service-cluster-ip-range=
           {{- if eq .Values.networking.netStack "dual_stack" -}}
-          {{ .Values.dual_stack.serviceCIDR }}
+          {{ .Values.dualStack.serviceCIDR }}
           {{- else if eq .Values.networking.netStack "ipv4" -}}
           {{ .Values.ipv4.serviceCIDR }}
           {{- else if eq .Values.networking.netStack "ipv6" -}}
@@ -532,7 +532,7 @@ spec:
       {{- if .Values.components.enableOVNIPSec }}
       - name: ipsec
         image: {{ .Values.global.registry.address }}/{{ .Values.global.images.kubeovn.repository }}:{{ .Values.global.images.kubeovn.tag }}
-        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        imagePullPolicy: {{ .Values.imagePullPolicy }}
         command:
           - /kube-ovn/kube-ovn-ipsec
         args:
@@ -656,7 +656,7 @@ spec:
         {{- if .Values.cniConf.mountLocalBinDir }}
         - name: local-bin
           hostPath:
-            path: {{ .Values.cniConfig.mountLocalBinDir }}
+            path: {{ .Values.cniConf.localBinDir }}
         {{- end }}
         - name: ovs-ipsec-keys
           hostPath:
@@ -672,7 +672,7 @@ metadata:
   annotations:
     kubernetes.io/description: |
       This daemon set launches the openvswitch daemon.
-    chart-version: "{{ .Chart.Name }}-{{ .Chart.Version }}"
+    chart-version: "kube-ovn-{{ .Values.global.images.kubeovn.tag }}"
 spec:
   selector:
     matchLabels:
@@ -692,7 +692,7 @@ spec:
         component: network
         type: infra
       annotations:
-        chart-version: "{{ .Chart.Name }}-{{ .Chart.Version }}"
+        chart-version: "kube-ovn-{{ .Values.global.images.kubeovn.tag }}"
     spec:
       tolerations:
         - effect: NoSchedule
@@ -769,7 +769,6 @@ spec:
                 - NET_BIND_SERVICE
                 - NET_RAW
                 - SYS_NICE
-                - SYS_ADMIN
           env:
             - name: ENABLE_OVN_IPSEC
               value: "{{ .Values.components.enableOVNIPSec }}"
@@ -810,7 +809,7 @@ spec:
             - name: OVN_REMOTE_PROBE_INTERVAL
               value: "{{ .Values.networking.ovnRemoteProbeInterval }}"
             - name: OVN_REMOTE_OPENFLOW_INTERVAL
-              value: "{{ .Values.networking.ovnRemoteOpenFlowInterval }}"
+              value: "{{ .Values.networking.ovnRemoteOpenflowInterval }}"
           volumeMounts:
             - mountPath: /usr/local/sbin
               name: usr-local-sbin

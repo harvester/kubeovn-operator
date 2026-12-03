@@ -274,6 +274,7 @@ rules:
       - "get"
       - "list"
       - "watch"
+{{- if .Values.components.enableOVNIPSec }}
   - apiGroups:
     - certificates.k8s.io
     resources:
@@ -290,6 +291,7 @@ rules:
     verbs:
     - approve
     - sign
+{{- end }}
   - apiGroups:
       - kubevirt.io
     resources:

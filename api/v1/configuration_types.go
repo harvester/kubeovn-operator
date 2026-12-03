@@ -66,7 +66,7 @@ type ConfigurationSpec struct {
 	HugepageSizeType string `json:"hugepageSizeType,omitempty"`
 	// +kubebuilder:default:="1Gi"
 	HugePages resource.Quantity `json:"hugePages,omitempty"`
-	// +kubebuilder:default:="v1.17.0-dpdk"
+	// +kubebuilder:default:="v1.17.2-dpdk"
 	DPDKImageTag string `json:"dpdkImageTag,omitempty"`
 	// +kubebuilder:default:="1000m"
 	DPDKCPU resource.Quantity `json:"dpdkCPU,omitempty"`
@@ -320,7 +320,7 @@ type ComponentSpec struct {
 	EnableKeepVMIP *bool `json:"enableKeepVMIP,omitempty"`
 	// +kubebuilder:default:=true
 	LsDnatModDlDst *bool `json:"lsDnatModDlDst,omitempty"`
-	// +kubebuilder:default:=true
+	// +kubebuilder:default:=false
 	LsCtSkipOstLportIPS *bool `json:"lsCtSkipOstLportIPS,omitempty"`
 	// +kubebuilder:default:=true
 	CheckGateway *bool `json:"checkGateway,omitempty"`
