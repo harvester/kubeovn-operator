@@ -212,7 +212,7 @@ spec:
                     default: false
                     type: boolean
                   lsCtSkipOstLportIPS:
-                    default: true
+                    default: false
                     type: boolean
                   lsDnatModDlDst:
                     default: true
@@ -258,7 +258,7 @@ spec:
                 pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
                 x-kubernetes-int-or-string: true
               dpdkImageTag:
-                default: v1.17.0-dpdk
+                default: v1.17.2-dpdk
                 type: string
               dpdkMEMORY:
                 anyOf:
