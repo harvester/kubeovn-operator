@@ -18,6 +18,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -133,7 +134,9 @@ func generateObject(input string, valuesObj map[string]interface{}, object clien
 
 // needed to assert convert ensure templates need little to no change at all
 func generateMap(config *ovnoperatorv1.Configuration) (map[string]interface{}, error) {
-	val := values{Values: config.Spec}
+	spec := config.Spec.DeepCopy()
+	applyHCPDefaults(&spec.OVNCentral.HCP)
+	val := values{Values: *spec}
 	out, err := json.Marshal(val)
 	if err != nil {
 		return nil, err
@@ -142,6 +145,34 @@ func generateMap(config *ovnoperatorv1.Configuration) (map[string]interface{}, e
 	resultMap := make(map[string]interface{})
 	err = json.Unmarshal(out, &resultMap)
 	return resultMap, err
+}
+
+// applyHCPDefaults fills in the CRD defaults of spec.ovnCentral.hcp. A Configuration created before
+// the hcp field existed has no hcp object, so the API server does not default its fields, and
+// templates such as ternary ... (index .Values "ovnCentral" "hcp" "enabled") fail on a missing value.
+func applyHCPDefaults(hcp *ovnoperatorv1.HCPSpec) {
+	if hcp.Enabled == nil {
+		enabled := false
+		hcp.Enabled = &enabled
+	}
+	if hcp.Namespace == "" {
+		hcp.Namespace = "kube-system"
+	}
+	if hcp.Replicas == 0 {
+		hcp.Replicas = 3
+	}
+	if hcp.Service.Type == "" {
+		hcp.Service.Type = corev1.ServiceTypeNodePort
+	}
+	if hcp.Service.NBNodePort == 0 {
+		hcp.Service.NBNodePort = 30641
+	}
+	if hcp.Service.SBNodePort == 0 {
+		hcp.Service.SBNodePort = 30642
+	}
+	if hcp.Storage.Size.IsZero() {
+		hcp.Storage.Size = resource.MustParse("5Gi")
+	}
 }
 
 // mimic helm include but in this case values are already pre-calculate in the

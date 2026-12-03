@@ -103,3 +103,41 @@ func Test_ServiceIPFamilyPolicy(t *testing.T) {
 		})
 	}
 }
+
+// A Configuration created before spec.ovnCentral.hcp existed has no hcp object after an upgrade.
+// Rendering must not fail on the missing hcp fields (harvester/harvester#12119).
+func Test_ObjectRenderingWithoutHCP(t *testing.T) {
+	assert := require.New(t)
+	c, err := generateConfigObject()
+	assert.NoError(err)
+	c.Spec.OVNCentral.HCP = ovnoperatorv1.HCPSpec{}
+
+	for objectType, objectList := range templates.OrderedObjectList {
+		returnedObjects, err := GenerateObjects(objectList, c, objectType, nil, "v1.17.0", "caCertString")
+		assert.NoError(err, "expected no error while generating object", objectType)
+		for _, object := range returnedObjects {
+			assert.NotEmpty(object.GetName())
+			// hcp is disabled by default, so the OVN DB services keep the type of spec.ovnCentral.service
+			if svc, ok := object.(*corev1.Service); ok && (svc.Name == "ovn-nb" || svc.Name == "ovn-sb") {
+				assert.Equal(corev1.ServiceTypeClusterIP, svc.Spec.Type, "service %s", svc.Name)
+				assert.Zero(svc.Spec.Ports[0].NodePort, "service %s", svc.Name)
+			}
+		}
+	}
+	// the defaults are only applied to the rendered values, not to the Configuration
+	assert.Nil(c.Spec.OVNCentral.HCP.Enabled)
+}
+
+func Test_applyHCPDefaultsKeepsSetValues(t *testing.T) {
+	assert := require.New(t)
+	enabled := true
+	hcp := ovnoperatorv1.HCPSpec{Enabled: &enabled, Namespace: "hcp", Replicas: 5}
+	hcp.Service.Type = corev1.ServiceTypeLoadBalancer
+	applyHCPDefaults(&hcp)
+	assert.True(*hcp.Enabled)
+	assert.Equal("hcp", hcp.Namespace)
+	assert.Equal(5, hcp.Replicas)
+	assert.Equal(corev1.ServiceTypeLoadBalancer, hcp.Service.Type)
+	assert.Equal(int32(30641), hcp.Service.NBNodePort)
+	assert.Equal("5Gi", hcp.Storage.Size.String())
+}
