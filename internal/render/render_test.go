@@ -9,6 +9,8 @@ import (
 	"github.com/harvester/kubeovn-operator/internal/templates"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/yaml"
 )
 
@@ -101,5 +103,128 @@ func Test_ServiceIPFamilyPolicy(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A Configuration created before spec.ovnCentral.hcp existed has no hcp object after an upgrade.
+// Rendering must not fail on the missing hcp fields (harvester/harvester#12119).
+func Test_ObjectRenderingWithoutHCP(t *testing.T) {
+	assert := require.New(t)
+	c, err := generateConfigObject()
+	assert.NoError(err)
+	c.Spec.OVNCentral.HCP = ovnoperatorv1.HCPSpec{}
+
+	for objectType, objectList := range templates.OrderedObjectList {
+		returnedObjects, err := GenerateObjects(objectList, c, objectType, nil, "v1.17.0", "caCertString")
+		assert.NoError(err, "expected no error while generating object", objectType)
+		for _, object := range returnedObjects {
+			assert.NotEmpty(object.GetName())
+			// hcp is disabled by default, so the OVN DB services keep the type of spec.ovnCentral.service
+			if svc, ok := object.(*corev1.Service); ok && (svc.Name == "ovn-nb" || svc.Name == "ovn-sb") {
+				assert.Equal(corev1.ServiceTypeClusterIP, svc.Spec.Type, "service %s", svc.Name)
+				assert.Zero(svc.Spec.Ports[0].NodePort, "service %s", svc.Name)
+			}
+		}
+	}
+	// the defaults are only applied to the rendered values, not to the Configuration
+	assert.Nil(c.Spec.OVNCentral.HCP.Enabled)
+}
+
+func Test_applyHCPDefaults(t *testing.T) {
+	assert := require.New(t)
+	hcp := ovnoperatorv1.HCPSpec{}
+	applyHCPDefaults(&hcp)
+	assert.NotNil(hcp.Enabled)
+	assert.False(*hcp.Enabled)
+
+	enabled := true
+	hcp = ovnoperatorv1.HCPSpec{Enabled: &enabled}
+	applyHCPDefaults(&hcp)
+	assert.True(*hcp.Enabled)
+}
+
+// upgradedConfigObject returns the sample Configuration without spec.ovnCentral.hcp, which is what a
+// Configuration created before the hcp field existed looks like after an upgrade.
+func upgradedConfigObject() (*ovnoperatorv1.Configuration, error) {
+	content, err := os.ReadFile("../../config/samples/kubeovn.io_v1_configuration.yaml")
+	if err != nil {
+		return nil, fmt.Errorf("error reading sample configuration file: %v", err)
+	}
+	obj := map[string]interface{}{}
+	if err := yaml.Unmarshal(content, &obj); err != nil {
+		return nil, err
+	}
+	unstructured.RemoveNestedField(obj, "spec", "ovnCentral", "hcp")
+	content, err = yaml.Marshal(obj)
+	if err != nil {
+		return nil, err
+	}
+	config := &ovnoperatorv1.Configuration{}
+	err = yaml.Unmarshal(content, config)
+	return config, err
+}
+
+func renderedObjects(t *testing.T, c *ovnoperatorv1.Configuration) map[string]client.Object {
+	t.Helper()
+	result := map[string]client.Object{}
+	for objectType, objectList := range templates.OrderedObjectList {
+		returnedObjects, err := GenerateObjects(objectList, c, objectType, nil, "v1.17.0", "caCertString")
+		require.NoError(t, err, "expected no error while generating object %T", objectType)
+		for _, object := range returnedObjects {
+			result[fmt.Sprintf("%T/%s", object, object.GetName())] = object
+		}
+	}
+	return result
+}
+
+func Test_generateMapDefaultsHCPEnabled(t *testing.T) {
+	assert := require.New(t)
+	c, err := upgradedConfigObject()
+	assert.NoError(err)
+	assert.Nil(c.Spec.OVNCentral.HCP.Enabled)
+
+	values, err := generateMap(c)
+	assert.NoError(err)
+	enabled, found, err := unstructured.NestedBool(values, "Values", "ovnCentral", "hcp", "enabled")
+	assert.NoError(err)
+	assert.True(found, "hcp.enabled must be present in the rendered values")
+	assert.False(enabled)
+	assert.Nil(c.Spec.OVNCentral.HCP.Enabled, "the Configuration must not be changed")
+}
+
+// harvester/harvester#12119: an upgraded Configuration without hcp must render the same objects as a
+// Configuration with hcp disabled.
+func Test_UpgradedConfigurationRendersLikeHCPDisabled(t *testing.T) {
+	assert := require.New(t)
+	upgraded, err := upgradedConfigObject()
+	assert.NoError(err)
+	disabled, err := generateConfigObject()
+	assert.NoError(err)
+	assert.False(*disabled.Spec.OVNCentral.HCP.Enabled)
+
+	got := renderedObjects(t, upgraded)
+	want := renderedObjects(t, disabled)
+	assert.Equal(len(want), len(got))
+	for key, wantObj := range want {
+		gotObj, ok := got[key]
+		assert.True(ok, "missing object %s", key)
+		assert.Equal(wantObj, gotObj, "object %s", key)
+	}
+}
+
+func Test_ObjectRenderingWithHCPEnabled(t *testing.T) {
+	assert := require.New(t)
+	c, err := generateConfigObject()
+	assert.NoError(err)
+	enabled := true
+	c.Spec.OVNCentral.HCP.Enabled = &enabled
+
+	objects := renderedObjects(t, c)
+	for name, port := range map[string]int32{"ovn-nb": 30641, "ovn-sb": 30642} {
+		obj, ok := objects["*v1.Service/"+name]
+		assert.True(ok, "missing service %s", name)
+		svc := obj.(*corev1.Service)
+		assert.Equal(corev1.ServiceTypeNodePort, svc.Spec.Type, "service %s", name)
+		assert.Equal(port, svc.Spec.Ports[0].NodePort, "service %s", name)
 	}
 }

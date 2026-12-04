@@ -133,7 +133,9 @@ func generateObject(input string, valuesObj map[string]interface{}, object clien
 
 // needed to assert convert ensure templates need little to no change at all
 func generateMap(config *ovnoperatorv1.Configuration) (map[string]interface{}, error) {
-	val := values{Values: config.Spec}
+	spec := config.Spec.DeepCopy()
+	applyHCPDefaults(&spec.OVNCentral.HCP)
+	val := values{Values: *spec}
 	out, err := json.Marshal(val)
 	if err != nil {
 		return nil, err
@@ -142,6 +144,18 @@ func generateMap(config *ovnoperatorv1.Configuration) (map[string]interface{}, e
 	resultMap := make(map[string]interface{})
 	err = json.Unmarshal(out, &resultMap)
 	return resultMap, err
+}
+
+// applyHCPDefaults defaults spec.ovnCentral.hcp.enabled to false. A Configuration created before
+// the hcp field existed has no hcp object, so the API server does not default its fields, and
+// templates such as ternary ... (index .Values "ovnCentral" "hcp" "enabled") fail on a missing value.
+// The other hcp fields are only read when hcp is enabled, and the API server defaults them as soon
+// as the hcp object exists.
+func applyHCPDefaults(hcp *ovnoperatorv1.HCPSpec) {
+	if hcp.Enabled == nil {
+		enabled := false
+		hcp.Enabled = &enabled
+	}
 }
 
 // mimic helm include but in this case values are already pre-calculate in the
