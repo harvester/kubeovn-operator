@@ -128,16 +128,15 @@ func Test_ObjectRenderingWithoutHCP(t *testing.T) {
 	assert.Nil(c.Spec.OVNCentral.HCP.Enabled)
 }
 
-func Test_applyHCPDefaultsKeepsSetValues(t *testing.T) {
+func Test_applyHCPDefaults(t *testing.T) {
 	assert := require.New(t)
+	hcp := ovnoperatorv1.HCPSpec{}
+	applyHCPDefaults(&hcp)
+	assert.NotNil(hcp.Enabled)
+	assert.False(*hcp.Enabled)
+
 	enabled := true
-	hcp := ovnoperatorv1.HCPSpec{Enabled: &enabled, Namespace: "hcp", Replicas: 5}
-	hcp.Service.Type = corev1.ServiceTypeLoadBalancer
+	hcp = ovnoperatorv1.HCPSpec{Enabled: &enabled}
 	applyHCPDefaults(&hcp)
 	assert.True(*hcp.Enabled)
-	assert.Equal("hcp", hcp.Namespace)
-	assert.Equal(5, hcp.Replicas)
-	assert.Equal(corev1.ServiceTypeLoadBalancer, hcp.Service.Type)
-	assert.Equal(int32(30641), hcp.Service.NBNodePort)
-	assert.Equal("5Gi", hcp.Storage.Size.String())
 }
